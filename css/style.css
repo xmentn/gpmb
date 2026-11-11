@@ -410,3 +410,73 @@ body {
 /* Giữ mục Ban Quản lý phía Bắc trên một dòng ở thanh menu rộng. */
 .nav-item[data-page="north"] {gap:8px;font-size:13.2px;letter-spacing:-.15px;white-space:nowrap}
 .nav-item[data-page="north"] .nav-aux {display:none}
+
+
+/* V4.2.2 — Người dùng tự đổi mật khẩu (lớp giao diện độc lập) */
+#change-password-btn.btn-password{
+  color:#1264b9;background:#edf6ff;border-color:#c7def5;
+  font-weight:800;white-space:nowrap;box-shadow:none;
+}
+#change-password-btn.btn-password:hover{background:#dcefff;border-color:#96c3f3;color:#084f9c}
+.app-password-dialog{
+  width:min(485px,calc(100vw - 28px));max-width:485px;max-height:min(94vh,820px);
+  border:1px solid #c9dcf0;border-radius:19px;padding:0;overflow-y:auto;
+  box-shadow:0 22px 75px rgba(11,43,75,.28);
+}
+.app-password-dialog::backdrop{background:rgba(9,34,63,.55);backdrop-filter:blur(3px)}
+.password-panel{padding:27px 28px 23px;background:#fff;color:#183d60}
+.password-head{display:flex;align-items:flex-start;gap:14px}
+.password-head-icon{
+  display:grid;place-items:center;flex:0 0 49px;width:49px;height:49px;font-size:23px;
+  border-radius:14px;background:#e6f3ff;border:1px solid #c9e3fa;
+}
+.password-eyebrow{font-size:11px;letter-spacing:1.05px;font-weight:850;color:#1571c3;margin-bottom:5px}
+.password-head h2{font-size:21px;line-height:1.25;font-weight:850;margin:0 0 7px;color:#123e68}
+.password-head p{font-size:13px;color:#4b6b86;margin:0;line-height:1.5}
+.password-user-info{
+  display:flex;align-items:center;gap:8px;flex-wrap:wrap;
+  padding:10px 12px;margin:20px 0;border-radius:10px;background:#f0f7ff;border:1px solid #daeafa;
+  font-size:13px;color:#526f88;
+}
+.password-user-info strong{color:#155690;font-size:13px;overflow-wrap:anywhere}
+.password-fields{display:grid;gap:8px}
+.password-fields label{font-size:13.5px;font-weight:770;color:#2b5477;margin-top:8px}
+.password-input-wrap{display:flex;min-height:45px;border:1px solid #cbddeb;border-radius:10px;background:#fff;overflow:hidden}
+.password-input-wrap:focus-within{outline:3px solid #9dcafb;outline-offset:1px;border-color:#5094dc}
+.password-input-wrap input{border:0;outline:0;min-width:0;flex:1;padding:11px 12px;font-size:14px;color:#153b5c;background:transparent}
+.password-input-wrap input:focus-visible{outline:0}
+.password-visibility{min-width:53px;flex:none;border:0;border-left:1px solid #e5edf6;background:#f6faff;color:#23639b;font-size:12.5px;font-weight:750}
+.password-visibility:hover{background:#e8f3ff}
+.password-hint{font-size:12.5px;line-height:1.58;color:#56738a;background:#f7faff;border-left:3px solid #53a3e8;margin:17px 0;padding:10px 12px;border-radius:7px}
+.password-error{font-size:13px;line-height:1.5;border:1px solid #f4cbc9;background:#fff1f0;color:#a8322d;padding:11px 12px;border-radius:9px;margin-top:12px}
+.password-actions{display:flex;justify-content:flex-end;gap:10px;align-items:center;border-top:1px solid #e4ecf4;padding-top:17px;margin-top:18px}
+.password-actions .btn{font-size:13.5px;min-height:41px}
+.password-panel .btn:disabled,.password-visibility:disabled{opacity:.55;cursor:wait}
+@media(max-width:1000px){
+ .topbar-right{flex-wrap:wrap;justify-content:flex-end;white-space:normal}
+ #change-password-btn.btn-password{padding:7px 10px;font-size:12px}
+}
+@media(max-width:580px){
+ .password-panel{padding:22px 17px 17px}
+ .password-head{gap:10px}
+ .password-head-icon{width:40px;height:40px;flex-basis:40px;font-size:19px}
+ .password-head h2{font-size:18px}
+ .password-actions .btn{flex:1;white-space:normal}
+ #change-password-btn.btn-password{padding:7px 9px;font-size:12px}
+}
+@media print{#change-password-btn,.app-password-dialog{display:none!important}}
+
+/* V4.2.3 — Cảnh báo đăng nhập ngay trong hộp thoại */
+#login-dialog .login-panel{gap:15px}
+#login-dialog .login-panel h2{margin-bottom:3px;font-size:22px;color:#153e64}
+#login-dialog .login-panel label{font-size:13.5px;color:#275475;gap:7px}
+#login-dialog .login-panel input{min-height:44px;font-size:14px;color:#173b5d;border:1px solid #cbddeb}
+#login-dialog .login-panel input[aria-invalid="true"]{border-color:#dc6261;background:#fffafa}
+#login-dialog .login-panel input[aria-invalid="true"]:focus-visible{outline:3px solid #f6c2c0;outline-offset:1px}
+#login-dialog .login-form-error{position:relative;display:block;border:1px solid #f1beb9;border-left:4px solid #dc4441;border-radius:10px;background:#fff0ee;color:#a72d29;font-size:13.5px;font-weight:700;line-height:1.55;padding:12px 13px 12px 41px;margin:0}
+#login-dialog .login-form-error::before{content:'!';position:absolute;left:12px;top:11px;width:21px;height:21px;border-radius:50%;display:grid;place-items:center;background:#d94742;color:white;font-size:13px;font-weight:900}
+#login-dialog .login-form-error[hidden]{display:none!important}
+#login-dialog .form-actions{margin-top:4px;gap:10px}
+#login-dialog button[type="submit"]:disabled{opacity:.7;cursor:wait}
+@media(max-width:480px){#login-dialog .login-panel{width:min(350px,calc(100vw - 30px));padding:23px 19px}}
+@media print{#login-dialog{display:none!important}}

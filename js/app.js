@@ -1,6 +1,6 @@
 /* Website GPMB & TĐC V4 — giao diện kế thừa demo, dữ liệu Firebase thực. */
 import {auth,db as fs} from './firebase.js';
-import {northRender,northInit,northStartPrivate,northHandleAction,northHandleChange,northHandleInput,northHandleSubmit} from './north.js?v=4.2.1';
+import {northRender,northInit,northStartPrivate,northHandleAction,northHandleChange,northHandleInput,northHandleSubmit} from './north.js?v=4.2.3';
 import {onAuthStateChanged,signInWithEmailAndPassword,signOut} from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-auth.js';
 import {collection,doc,getDoc,getDocs,query,orderBy,limit,onSnapshot,serverTimestamp,runTransaction,updateDoc,setDoc,deleteField} from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-firestore.js';
 import {UNITS,STAGES,METRICS,METRIC_MAP,STAGE_MAP,STATUS,readRow,validate,percent,fmtNumber,fmtDate as formatDate,isDecimal,asDate} from './data.js';
@@ -50,7 +50,7 @@ function metricOptions(stageId,selected){return selectOptions(metricDefs.filter(
 function section(title,body,subtitle=''){return `<section class="panel"><div class="panel-toolbar"><div><h2 class="panel-title">${title}</h2>${subtitle?`<p class="subtext">${subtitle}</p>`:''}</div></div>${body}</section>`;}
 function pageHead(kicker,title,description,actions=''){return `<div class="page-header"><div><div class="eyebrow">${kicker}</div><h1 class="page-title">${title}</h1><p class="page-desc">${description}</p></div><div class="actions">${actions}</div></div>`;}
 function dataNote(){
- if(serverError)return `<div class="demo-note"><span class="note-icon">!</span><div><strong>Lỗi kết nối Firestore:</strong> ${esc(serverError)}. Hãy kiểm tra Rules và Console.</div></div>`;
+ if(serverError)return `<div class="demo-note"><span class="note-icon">!</span><div><strong>Không tải được dữ liệu.</strong> Vui lòng tải lại trang hoặc liên hệ quản trị hệ thống.</div></div>`;
  if(loadingProgress)return '<div class="info-line" style="margin-bottom:19px">Đang tải số liệu…</div>';
  return ''; // Ẩn thuyết minh về nguồn dữ liệu khi hệ thống hoạt động bình thường.
 }
@@ -195,8 +195,8 @@ function renderUpdate(){
  if(!ms.some(m=>m.id===ui.editMetric))ui.editMetric=ms[0].id;
  const m=metricById[ui.editMetric],r=getRec(ui.editUnit,m.id);
  const history=db.history.filter(h=>!u||h.unitId===u.id).slice(0,18);
- const logs=history.length?history.map(h=>{const unit=db.units.find(u=>u.id===h.unitId),hm=metricById[h.metricId],removed=h.action==='delete';return `<div class="journal-item"><div class="journal-date">${fmtDate(h.at)}</div><div><div class="journal-title">${esc(unit?.name||h.unitId)}</div><div class="journal-sub">${esc(hm?.label||h.metricId)} · ${esc(h.note||'')}</div></div><div class="journal-delta ${removed?'journal-removed':''}">${fmt(h.before?.completed,hm?.unit)} → ${removed?'Đã xóa':fmt(h.after?.completed,hm?.unit)}</div></div>`;}).join(''):'<div class="empty">Chưa có nhật ký cập nhật trên Firestore.</div>';
- return `${pageHead('CẬP NHẬT TRỰC TIẾP','Cập nhật số liệu & nhật ký','Mỗi đơn vị có 01 tài liệu tiến độ; sửa từng chỉ tiêu độc lập, cập nhật thời gian máy chủ Firebase.')}${dataNote()}
+ const logs=history.length?history.map(h=>{const unit=db.units.find(u=>u.id===h.unitId),hm=metricById[h.metricId],removed=h.action==='delete';return `<div class="journal-item"><div class="journal-date">${fmtDate(h.at)}</div><div><div class="journal-title">${esc(unit?.name||h.unitId)}</div><div class="journal-sub">${esc(hm?.label||h.metricId)} · ${esc(h.note||'')}</div></div><div class="journal-delta ${removed?'journal-removed':''}">${fmt(h.before?.completed,hm?.unit)} → ${removed?'Đã xóa':fmt(h.after?.completed,hm?.unit)}</div></div>`;}).join(''):'<div class="empty">Chưa có nhật ký cập nhật.</div>';
+ return `${pageHead('CẬP NHẬT TRỰC TIẾP','Cập nhật số liệu & nhật ký','Cập nhật kết quả theo từng chỉ tiêu; hệ thống tự ghi nhận thời gian thay đổi.')}${dataNote()}
  <div class="panel-grid update-cols"><section class="panel form-card"><div class="panel-toolbar"><div><h2 class="panel-title">Nhập kết quả thực hiện</h2><p class="subtext">Lưu lũy kế, không nhập lại theo tuần. Cập nhật riêng từng chỉ tiêu.</p></div></div>
  <div class="info-line">Ngày bắt đầu/kết thúc theo từng chỉ tiêu (không bắt buộc); hai giá trị phải thực hiện/đã thực hiện dùng đúng đơn vị tính trong biểu Excel. Các dòng tô vàng là mốc chốt công đoạn. Toàn tuyến tổng hợp tự động từ xã/phường.</div>
  <div class="form-grid"><div class="field wide"><label class="field-label">Xã, phường báo cáo</label><select class="field-select" data-select="edit-unit">${selectOptions(permitted.map(x=>({value:x.id,name:x.name})),ui.editUnit)}</select></div>
@@ -218,14 +218,14 @@ function renderUpdate(){
 function renderManage(){
  if(!isAdmin())return pageHead('BẢO MẬT','Không có quyền','Chỉ tài khoản admin được phép quản lý hồ sơ phân quyền.');
  const rows=profileRows.map(x=>`<tr><td class="wrap"><strong>${esc(x.displayName||'')}</strong><div class="subtext">${esc(x.email||'')}</div><div class="subtext">UID: ${esc(x.id)}</div></td><td>${esc(x.role||'')}</td><td>${esc(x.unitId||'')}</td><td>${x.active?'Hoạt động':'Khóa'}</td><td><button class="btn btn-soft" data-action="choose-user" data-uid="${esc(x.id)}">Sửa quyền</button></td></tr>`).join('');
- return `${pageHead('QUẢN TRỊ HỆ THỐNG','Quản lý phân quyền','Kế thừa tài khoản Firebase Authentication và collection users của các phiên bản trước.')}${dataNote()}
+ return `${pageHead('QUẢN TRỊ HỆ THỐNG','Quản lý phân quyền','Quản lý tài khoản và phân quyền nhập liệu.')}${dataNote()}
  <div class="form-actions" style="margin-bottom:16px"><button class="btn" data-action="export-json">⇩ Sao lưu dữ liệu hiện hành (JSON)</button></div><div class="panel-grid update-cols"><section class="panel"><div class="panel-toolbar"><h2 class="panel-title">Cấp / cập nhật quyền</h2></div>
- <div class="info-line">Đầu tiên tạo tài khoản email/mật khẩu trong Firebase Console → Authentication → Users. Sau đó sao chép UID và cấp hồ sơ tại đây. Không nhập mật khẩu người dùng vào website.</div>
- <form id="user-form" style="margin-top:17px"><div class="field-grid"><div class="field wide"><label class="field-label">Firebase User UID</label><input id="user-uid" class="field-input" maxlength="128" required placeholder="Dán UID từ Authentication"></div>
- <div class="field wide"><label class="field-label">Email đã tạo trong Authentication</label><input id="user-email" class="field-input" type="email" maxlength="254" required></div><div class="field wide"><label class="field-label">Tên hiển thị</label><input id="user-name" class="field-input" maxlength="100" required></div>
+ <div class="info-line">Trước tiên, tạo tài khoản tại trang quản trị tài khoản. Sau đó sao chép mã UID và cấp quyền tại đây. Không nhập mật khẩu người dùng vào website.</div>
+ <form id="user-form" style="margin-top:17px"><div class="field-grid"><div class="field wide"><label class="field-label">Mã tài khoản (UID)</label><input id="user-uid" class="field-input" maxlength="128" required placeholder="Dán mã UID của tài khoản"></div>
+ <div class="field wide"><label class="field-label">Email đăng nhập</label><input id="user-email" class="field-input" type="email" maxlength="254" required></div><div class="field wide"><label class="field-label">Tên hiển thị</label><input id="user-name" class="field-input" maxlength="100" required></div>
  <div class="field"><label class="field-label">Vai trò</label><select id="user-role" class="field-select"><option value="nhaplieu_xa">nhaplieu_xa – Một xã</option><option value="nhaplieu">nhaplieu – Toàn tuyến</option><option value="nhaplieu_ban">nhaplieu_ban – Ban Quản lý phía Bắc</option><option value="admin">admin – Quản trị</option></select></div><div class="field"><label class="field-label">Đơn vị</label><select id="user-unit" class="field-select">${selectOptions([{value:'TINH',name:'Toàn tuyến'},{value:'BAN_PHIA_BAC',name:'Ban Quản lý phía Bắc'},...UNITS.map(u=>({value:u.id,name:u.name}))],'BAC_KAN')}</select></div><div class="field wide"><label><input type="checkbox" id="user-active" checked> Tài khoản đang hoạt động</label></div></div>
  <div class="form-actions mt-20"><button type="submit" class="btn btn-primary">Lưu hồ sơ phân quyền</button></div></form></section>
- ${section('Các tài khoản đã có',`<div class="table-scroll"><table class="data-table"><thead><tr><th>Tài khoản</th><th>Vai trò</th><th>Đơn vị</th><th>Trạng thái</th><th></th></tr></thead><tbody>${rows||'<tr><td colspan="5">Chưa có hồ sơ</td></tr>'}</tbody></table></div>`,'Không thay đổi Authentication UID; không tự tạo mật khẩu từ trình duyệt.')}</div>
+ ${section('Các tài khoản đã có',`<div class="table-scroll"><table class="data-table"><thead><tr><th>Tài khoản</th><th>Vai trò</th><th>Đơn vị</th><th>Trạng thái</th><th></th></tr></thead><tbody>${rows||'<tr><td colspan="5">Chưa có hồ sơ</td></tr>'}</tbody></table></div>`,'Giữ nguyên mã tài khoản; mật khẩu được quản lý riêng.')}</div>
  <div class="lower-section">${section('Dữ liệu cũ V2.1 – chỉ đọc',`<p class="subtext">Các báo cáo theo tuần trong <code>reports</code> được giữ nguyên. Admin có thể chọn từng báo cáo, xem trước và chuyển các chỉ tiêu hợp lệ chưa có trong <code>progress</code>; không tự động chuyển số liệu thử nghiệm hoặc báo cáo TINH.</p><button class="btn" data-action="load-legacy">Đọc danh sách báo cáo cũ (admin)</button><div class="unit-list mt-12">${legacyDocs.map(x=>`<div class="unit-card"><span><strong>${esc(x.id)}</strong><p>${esc(x.unitName||'')} · ${esc(x.period||'')}</p></span>${UNITS.some(u=>u.id===x.unitId)?`<button class="btn btn-soft" data-action="migrate-legacy" data-report="${esc(x.id)}">Kiểm tra và chuyển chỉ tiêu chưa có</button>`:`<span class="pill neutral">Báo cáo toàn tuyến cũ, không chuyển</span>`}</div>`).join('')}</div>`,'Để nhập dữ liệu chính thức, dùng biểu Cập nhật & nhật ký; không sao chép tự động các báo cáo thử.')}</div>`;
 }
 function render(){
@@ -243,6 +243,8 @@ function openPage(page){if((page==='update'&&!canEdit())||(page==='manage'&&!isA
 let toastTimer;
 function toast(message,tone='info'){
  const el=$('#toast');if(!el)return;
+ // Không hiển thị thông tin lỗi kỹ thuật của dịch vụ dữ liệu cho người sử dụng.
+ if(/Firebase(?:Error)?|Firestore|Authentication/i.test(String(message)))message='Không thực hiện được thao tác. Vui lòng thử lại hoặc liên hệ quản trị hệ thống.';
  const tones={info:'i',success:'✓',error:'!',warning:'!'};
  const selected=Object.hasOwn(tones,tone)?tone:'info';
  el.dataset.tone=selected;
@@ -335,7 +337,7 @@ async function onResetOrDeleteMetric(action){
  const removing=action==='delete';
  const approved=await askConfirm({
   title:removing?'Xác nhận xóa số liệu chỉ tiêu':'Xác nhận đặt chỉ tiêu về 0',
-  message:removing?'Số liệu hiện hành của CHỈ TIÊU này sẽ bị xóa khỏi các dashboard. Không xóa các chỉ tiêu khác và không xóa nhật ký.':'Kế hoạch và kết quả sẽ được đặt về 0; trạng thái chuyển thành Chưa thực hiện. Chỉ tiêu vẫn còn trong Firestore.',
+  message:removing?'Số liệu hiện hành của CHỈ TIÊU này sẽ bị xóa khỏi các dashboard. Không xóa các chỉ tiêu khác và không xóa nhật ký.':'Kế hoạch và kết quả sẽ được đặt về 0; trạng thái chuyển thành Chưa thực hiện. Chỉ tiêu vẫn được lưu.',
   details:`Đơn vị: ${u.name}\nChỉ tiêu: ${m.code} · ${m.label}\nKế hoạch hiện tại: ${fmt(old.target,m.unit)} ${m.unit}\nĐã thực hiện: ${fmt(old.value,m.unit)} ${m.unit}\n\n${removing?'Không thể tự động khôi phục số liệu đã xóa; hãy sao lưu trước khi thực hiện.':'Thao tác được lưu vào nhật ký; không tác động tới chỉ tiêu khác.'}`,
   accept:removing?'Xóa số liệu':'Đặt về 0',tone:removing?'danger':'warning'
  });
@@ -346,7 +348,7 @@ async function onResetOrDeleteMetric(action){
   if(removing){
    await removeMetric(unitId,metricId);
    delete db.records[`${unitId}|${metricId}`];
-   toast('Đã xóa số liệu chỉ tiêu; nhật ký vẫn được lưu trên Firebase.','success');
+   toast('Đã xóa số liệu chỉ tiêu; nhật ký vẫn được lưu.','success');
   }else{
    const zero={target:0,value:0,status:'chua_thuc_hien',note:'',startDate:'',endDate:''};
    if(old.target===0&&old.value===0&&old.status===zero.status&&!old.note&&!old.startDate&&!old.endDate){toast('Chỉ tiêu đã ở giá trị 0, không cần cập nhật.','info');return;}
@@ -364,7 +366,7 @@ async function onSaveMetric(form){if(pending)return;const unitId=ui.editUnit,m=m
  const error=validate(row,m);if(error)return toast(error);
  const old=getRec(unitId,m.id);if(old.target===row.target&&old.value===row.value&&old.status===row.status&&old.note===row.note&&(old.startDate||'')===row.startDate&&(old.endDate||'')===row.endDate)return toast('Chỉ tiêu chưa thay đổi, không cần lưu.');
  pending=true;const saveButton=form.querySelector('[type=submit]');saveButton.disabled=true;saveButton.textContent='Đang lưu…';
- try{await saveMetric(unitId,m.id,row);toast('Đã lưu chỉ tiêu và nhật ký trên Firebase.','success');render();}
+ try{await saveMetric(unitId,m.id,row);toast('Đã lưu kết quả và nhật ký cập nhật.','success');render();}
  catch(e){console.error(e);toast(`Không thể lưu: ${e.message}`,'error');}
  finally{pending=false;saveButton.disabled=false;saveButton.textContent='✓ Lưu kết quả cập nhật';}
 }
@@ -380,7 +382,7 @@ async function onSaveUser(form){
  const unitName=unitId==='TINH'?'Toàn tuyến':(UNITS.find(u=>u.id===unitId)?.name||unitId);
  const approved=await askConfirm({
   title:existing?'Xác nhận cập nhật phân quyền':'Xác nhận cấp quyền tài khoản',
-  message:'Vui lòng kiểm tra hồ sơ trước khi lưu vào Firebase.',
+  message:'Vui lòng kiểm tra thông tin trước khi cấp hoặc cập nhật quyền.',
   details:`Tên hiển thị: ${name}\nEmail: ${email}\nVai trò: ${role}\nĐơn vị: ${unitName}\nTrạng thái: ${active?'Hoạt động':'Khóa'}`,
   accept:existing?'Lưu thay đổi':'Cấp quyền'
  });
@@ -427,7 +429,7 @@ function handleAction(el){if(northHandleAction(el))return;const a=el.dataset.act
   case 'reset-metric':onResetOrDeleteMetric('reset');break;
   case 'delete-metric':onResetOrDeleteMetric('delete');break;
  case 'print':window.print();break;
- case 'login':$('#login-dialog').showModal();break;
+ case 'login':openLoginDialog();break;
  case 'go-update':openPage('update');break;
  case 'go-stages':ui.stage=el.dataset.stage||'lap';ui.metric=metricDefs.find(m=>m.stage===ui.stage).id;openPage('stages');break;
  case 'go-updates':openPage('update');break;
@@ -460,9 +462,33 @@ document.addEventListener('change',e=>{
 document.addEventListener('input',e=>{if(northHandleInput(e.target))return;if(e.target.closest('#update-form')&&['target','value'].includes(e.target.id)){const f=e.target.closest('#update-form');onFormPreview(f);}});
 document.addEventListener('submit',e=>{if(e.target.id==='north-form'){e.preventDefault();northHandleSubmit(e.target);return;}if(e.target.id==='update-form'){e.preventDefault();onSaveMetric(e.target);}if(e.target.id==='user-form'){e.preventDefault();onSaveUser(e.target);}});
 $('#mobile-menu').addEventListener('click',()=>$('#sidebar').classList.toggle('open'));
-$('#login-btn').addEventListener('click',()=>$('#login-dialog').showModal());
+$('#login-btn').addEventListener('click',openLoginDialog);
 $('#logout-btn').addEventListener('click',async()=>{try{await signOut(auth);toast('Đã đăng xuất.','success');}catch(e){toast(e.message);}});
-$('#login-form').addEventListener('submit',async e=>{e.preventDefault();const f=e.target,btn=f.querySelector('[type=submit]');btn.disabled=true;try{await signInWithEmailAndPassword(auth,f.elements.namedItem('email').value.trim(),f.elements.namedItem('password').value);f.elements.namedItem('password').value='';$('#login-dialog').close();}catch(err){console.error(err);toast('Không đăng nhập được. Kiểm tra email và mật khẩu.','error');}finally{btn.disabled=false;}});
+// Thông báo lỗi đăng nhập xuất hiện ngay trong khung đăng nhập.
+const loginDialog=$('#login-dialog'),loginForm=$('#login-form'),loginError=$('#login-form-error');
+function clearLoginError(){loginError.textContent='';loginError.hidden=true;loginForm.querySelectorAll('input').forEach(i=>i.removeAttribute('aria-invalid'));}
+function showLoginError(message){loginError.textContent=message;loginError.hidden=false;loginForm.querySelectorAll('input').forEach(i=>i.setAttribute('aria-invalid','true'));}
+function loginErrorMessage(err){
+ switch(err?.code){
+  case 'auth/invalid-credential':case 'auth/invalid-login-credentials':case 'auth/wrong-password':case 'auth/user-not-found':case 'auth/invalid-email':
+   return 'Email hoặc mật khẩu không đúng. Vui lòng kiểm tra và thử lại.';
+  case 'auth/too-many-requests':return 'Đã có quá nhiều lần đăng nhập không thành công. Vui lòng thử lại sau.';
+  case 'auth/network-request-failed':return 'Không có kết nối Internet. Vui lòng kiểm tra mạng và thử lại.';
+  case 'auth/user-disabled':return 'Tài khoản đã bị vô hiệu hóa. Vui lòng liên hệ quản trị hệ thống.';
+  default:return 'Không thể đăng nhập lúc này. Vui lòng thử lại hoặc liên hệ quản trị hệ thống.';
+ }
+}
+function openLoginDialog(){if(loginDialog.open)return;clearLoginError();loginDialog.showModal();loginForm.elements.namedItem('email').focus();}
+$('#login-close').addEventListener('click',()=>loginDialog.close());
+loginDialog.addEventListener('close',clearLoginError);
+loginForm.addEventListener('input',e=>{if(e.target.matches('input')&&!loginError.hidden)clearLoginError();});
+loginForm.addEventListener('submit',async e=>{
+ e.preventDefault();const f=e.target,btn=f.querySelector('[type=submit]');if(btn.disabled)return;
+ clearLoginError();btn.disabled=true;btn.textContent='Đang đăng nhập…';
+ try{await signInWithEmailAndPassword(auth,f.elements.namedItem('email').value.trim(),f.elements.namedItem('password').value);f.elements.namedItem('password').value='';loginDialog.close();}
+ catch(err){console.error('Login failed:',err);showLoginError(loginErrorMessage(err));}
+ finally{btn.disabled=false;btn.textContent='Đăng nhập';}
+});
 function subscribeProgress(){progressUnsubscribe?.();progressUnsubscribe=onSnapshot(collection(fs,'progress'),snapshot=>{loadingProgress=false;serverError='';db.records={};snapshot.forEach(d=>{if(!UNITS.some(u=>u.id===d.id))return;for(const [key,raw] of Object.entries(d.data().rows||{})){if(!metricById[key])continue;const row=readRow(raw);if(row)db.records[`${d.id}|${key}`]=row;}});
  // Không xóa biểu mẫu đang gõ vì dữ liệu của xã khác vừa đồng bộ.
  const active=document.activeElement;if(ui.page==='update'&&active?.closest('#update-form'))return;render();},err=>{loadingProgress=false;serverError=err.message;console.error(err);render();});}
