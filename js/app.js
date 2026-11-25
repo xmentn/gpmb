@@ -1,6 +1,7 @@
-/* Website GPMB & TĐC V4 — giao diện kế thừa demo, dữ liệu Firebase thực. */
+/* Website GPMB & TĐC V4.3.0 — thêm nhật ký tổng hợp riêng cho admin. */
 import {auth,db as fs} from './firebase.js';
 import {northRender,northInit,northStartPrivate,northHandleAction,northHandleChange,northHandleInput,northHandleSubmit} from './north.js?v=4.2.3';
+import {auditInit,auditStop,auditLoad,auditRender,auditHandleChange,auditHandleAction} from './audit.js?v=4.3.0';
 import {onAuthStateChanged,signInWithEmailAndPassword,signOut} from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-auth.js';
 import {collection,doc,getDoc,getDocs,query,orderBy,limit,onSnapshot,serverTimestamp,runTransaction,updateDoc,setDoc,deleteField} from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-firestore.js';
 import {UNITS,STAGES,METRICS,METRIC_MAP,STAGE_MAP,STATUS,readRow,validate,percent,fmtNumber,fmtDate as formatDate,isDecimal,asDate} from './data.js';
@@ -229,8 +230,8 @@ function renderManage(){
  <div class="lower-section">${section('Dữ liệu cũ V2.1 – chỉ đọc',`<p class="subtext">Các báo cáo theo tuần trong <code>reports</code> được giữ nguyên. Admin có thể chọn từng báo cáo, xem trước và chuyển các chỉ tiêu hợp lệ chưa có trong <code>progress</code>; không tự động chuyển số liệu thử nghiệm hoặc báo cáo TINH.</p><button class="btn" data-action="load-legacy">Đọc danh sách báo cáo cũ (admin)</button><div class="unit-list mt-12">${legacyDocs.map(x=>`<div class="unit-card"><span><strong>${esc(x.id)}</strong><p>${esc(x.unitName||'')} · ${esc(x.period||'')}</p></span>${UNITS.some(u=>u.id===x.unitId)?`<button class="btn btn-soft" data-action="migrate-legacy" data-report="${esc(x.id)}">Kiểm tra và chuyển chỉ tiêu chưa có</button>`:`<span class="pill neutral">Báo cáo toàn tuyến cũ, không chuyển</span>`}</div>`).join('')}</div>`,'Để nhập dữ liệu chính thức, dùng biểu Cập nhật & nhật ký; không sao chép tự động các báo cáo thử.')}</div>`;
 }
 function render(){
- const lookup={overview:renderOverview,stages:renderStages,compare:renderCompare,units:renderUnits,update:renderUpdate,manage:renderManage,north:northRender};
- const title={overview:'Tổng quan',stages:'Tiến độ công đoạn',compare:'So sánh địa phương',units:'Hồ sơ đơn vị',update:'Cập nhật & nhật ký',manage:'Quản lý phân quyền',north:'Ban Quản lý phía Bắc'};
+ const lookup={overview:renderOverview,stages:renderStages,compare:renderCompare,units:renderUnits,update:renderUpdate,manage:renderManage,north:northRender,audit:auditRender};
+ const title={overview:'Tổng quan',stages:'Tiến độ công đoạn',compare:'So sánh địa phương',units:'Hồ sơ đơn vị',update:'Cập nhật & nhật ký',manage:'Quản lý phân quyền',north:'Ban Quản lý phía Bắc',audit:'Nhật ký cập nhật'};
  $('#main').innerHTML=`<div class="page">${(lookup[ui.page]||renderOverview)()}</div>`;
  $('#topbar-section').textContent=title[ui.page]||'Tổng quan';
  document.querySelectorAll('.nav-item').forEach(b=>b.classList.toggle('active',b.dataset.page===ui.page));
@@ -239,7 +240,7 @@ function render(){
  document.body.classList.toggle('can-write',canEdit());document.body.classList.toggle('is-admin',isAdmin());
  const clock=$('#clock');clock.textContent=new Date().toLocaleDateString('vi-VN',{weekday:'long',day:'2-digit',month:'2-digit',year:'numeric'});
 }
-function openPage(page){if((page==='update'&&!canEdit())||(page==='manage'&&!isAdmin())){toast('Bạn không có quyền vào chức năng này.');return;}ui.page=page;render();window.scrollTo({top:0,behavior:'instant'});$('#sidebar').classList.remove('open');}
+function openPage(page){if((page==='update'&&!canEdit())||(['manage','audit'].includes(page)&&!isAdmin())){toast('Bạn không có quyền vào chức năng này.');return;}ui.page=page;render();if(page==='audit')auditLoad();window.scrollTo({top:0,behavior:'instant'});$('#sidebar').classList.remove('open');}
 let toastTimer;
 function toast(message,tone='info'){
  const el=$('#toast');if(!el)return;
@@ -423,7 +424,7 @@ async function migrateLegacyReport(reportId){
  catch(e){if(String(e.message).includes('đã có dữ liệu'))skipped++;else {failed++;console.error('Migration:',m.id,e);}}}
  toast(`Đã chuyển ${copied} chỉ tiêu, bỏ qua ${skipped} đã có, ${failed} lỗi. Báo cáo gốc giữ nguyên.`,failed?'warning':'success');
 }
-function handleAction(el){if(northHandleAction(el))return;const a=el.dataset.action;switch(a){
+function handleAction(el){if(auditHandleAction(el)||northHandleAction(el))return;const a=el.dataset.action;switch(a){
  case 'export-csv':exportCsv();break;
   case 'export-json':exportJson();break;
   case 'reset-metric':onResetOrDeleteMetric('reset');break;
@@ -449,6 +450,7 @@ function handleAction(el){if(northHandleAction(el))return;const a=el.dataset.act
  }}
 document.addEventListener('click',e=>{const nav=e.target.closest('[data-page]');if(nav){openPage(nav.dataset.page);return;}const action=e.target.closest('[data-action]');if(action)handleAction(action);});
 document.addEventListener('change',e=>{
+ if(auditHandleChange(e.target))return;
  if(northHandleChange(e.target))return;
  if(e.target.matches('[data-overview-metric]')){
   const metricId=e.target.dataset.overviewMetric;
@@ -492,11 +494,13 @@ loginForm.addEventListener('submit',async e=>{
 function subscribeProgress(){progressUnsubscribe?.();progressUnsubscribe=onSnapshot(collection(fs,'progress'),snapshot=>{loadingProgress=false;serverError='';db.records={};snapshot.forEach(d=>{if(!UNITS.some(u=>u.id===d.id))return;for(const [key,raw] of Object.entries(d.data().rows||{})){if(!metricById[key])continue;const row=readRow(raw);if(row)db.records[`${d.id}|${key}`]=row;}});
  // Không xóa biểu mẫu đang gõ vì dữ liệu của xã khác vừa đồng bộ.
  const active=document.activeElement;if(ui.page==='update'&&active?.closest('#update-form'))return;render();},err=>{loadingProgress=false;serverError=err.message;console.error(err);render();});}
-function resetPrivate(){usersUnsubscribe?.();historyUnsubscribe?.();usersUnsubscribe=null;historyUnsubscribe=null;profileRows=[];db.history=[];}
+function resetPrivate(){usersUnsubscribe?.();historyUnsubscribe?.();usersUnsubscribe=null;historyUnsubscribe=null;profileRows=[];db.history=[];auditStop();}
 function startPrivate(){resetPrivate();if(!profile?.active)return;
  historyUnsubscribe=onSnapshot(query(collection(fs,'history'),orderBy('at','desc'),limit(60)),s=>{db.history=s.docs.map(d=>({id:d.id,...d.data()}));if(ui.page==='update')render();},e=>console.warn('History:',e));
- if(isAdmin())usersUnsubscribe=onSnapshot(collection(fs,'users'),s=>{profileRows=s.docs.map(d=>({id:d.id,...d.data()}));if(ui.page==='manage')render();},e=>console.warn('Users:',e));}
+ if(isAdmin())usersUnsubscribe=onSnapshot(collection(fs,'users'),s=>{profileRows=s.docs.map(d=>({id:d.id,...d.data()}));if(['manage','audit'].includes(ui.page))render();},e=>console.warn('Users:',e));
+ if(isAdmin()&&ui.page==='audit')auditLoad();}
+auditInit({getUser:()=>currentUser,getProfile:()=>profile,getProfiles:()=>profileRows,redraw:()=>{if(ui.page==='audit')render();}});
 northInit({getUser:()=>currentUser,getProfile:()=>profile,toast,confirm:askConfirm,redraw:()=>{if(ui.page==='north')render();}});
-onAuthStateChanged(auth,user=>{currentUser=user;profileUnsubscribe?.();profileUnsubscribe=null;profile=null;resetPrivate();if(!user){northStartPrivate();if(['update','manage'].includes(ui.page))ui.page='overview';render();return;}
- profileUnsubscribe=onSnapshot(doc(fs,'users',user.uid),s=>{profile=s.exists()?s.data():null;if(profile?.role==='nhaplieu_xa'&&profile.unitId)ui.editUnit=profile.unitId;if(!canEdit()&&['update','manage'].includes(ui.page))ui.page='overview';if(!isAdmin()&&ui.page==='manage')ui.page='overview';startPrivate();northStartPrivate();render();},e=>{profile=null;console.error(e);toast('Không đọc được hồ sơ phân quyền.');render();});});
+onAuthStateChanged(auth,user=>{currentUser=user;profileUnsubscribe?.();profileUnsubscribe=null;profile=null;resetPrivate();if(!user){northStartPrivate();if(['update','manage','audit'].includes(ui.page))ui.page='overview';render();return;}
+ profileUnsubscribe=onSnapshot(doc(fs,'users',user.uid),s=>{profile=s.exists()?s.data():null;if(profile?.role==='nhaplieu_xa'&&profile.unitId)ui.editUnit=profile.unitId;if(!canEdit()&&['update','manage','audit'].includes(ui.page))ui.page='overview';if(!isAdmin()&&['manage','audit'].includes(ui.page))ui.page='overview';startPrivate();northStartPrivate();render();},e=>{profile=null;console.error(e);toast('Không đọc được hồ sơ phân quyền.');render();});});
 subscribeProgress();render();
