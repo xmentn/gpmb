@@ -1,6 +1,6 @@
-/* Website GPMB & TĐC V4.3.0 — thêm nhật ký tổng hợp riêng cho admin. */
+/* Website GPMB & TĐC V4.3.2 — chi tiết đơn vị tại Tổng quan và hạn hoàn thành Ban Quản lý phía Bắc. */
 import {auth,db as fs} from './firebase.js';
-import {northRender,northInit,northStartPrivate,northHandleAction,northHandleChange,northHandleInput,northHandleSubmit} from './north.js?v=4.2.3';
+import {northRender,northInit,northStartPrivate,northHandleAction,northHandleChange,northHandleInput,northHandleSubmit} from './north.js?v=4.3.2';
 import {auditInit,auditStop,auditLoad,auditRender,auditHandleChange,auditHandleAction} from './audit.js?v=4.3.0';
 import {onAuthStateChanged,signInWithEmailAndPassword,signOut} from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-auth.js';
 import {collection,doc,getDoc,getDocs,query,orderBy,limit,onSnapshot,serverTimestamp,runTransaction,updateDoc,setDoc,deleteField} from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-firestore.js';
@@ -25,10 +25,13 @@ function colorFor(p){return p==null?'#9aacbc':p>=85?'#119b84':p>=65?'#2b79ce':p>
 function progress(p,color){return `<div class="bar-track"><div class="bar-fill" style="width:${p==null?0:Math.max(0,Math.min(100,p))}%;--bar:${color||colorFor(p)}"></div></div>`;}
 function getRec(unitId,metricId){return db.records[`${unitId}|${metricId}`]||{target:null,value:null,status:'',updatedAt:null,note:'',startDate:'',endDate:''};}
 function unitsInScope(scope=ui.scope){return scope==='all'?db.units:db.units.filter(u=>u.id===scope);}
+// Cùng một tiêu chí xác định "đơn vị có số liệu" cho số đếm và bảng chi tiết.
+function validMetricRow(r){return r.target!==null&&r.value!==null&&Number.isFinite(r.target)&&Number.isFinite(r.value)&&r.target>=0&&r.value>=0&&r.value<=r.target;}
+function metricUnitRows(metricId,scope=ui.scope){return unitsInScope(scope).map(unit=>({unit,row:getRec(unit.id,metricId)})).filter(({row})=>validMetricRow(row));}
 function metricSum(metricId,scope='all'){
-  const units=unitsInScope(scope);let target=0,value=0,count=0;
-  for(const u of units){const r=getRec(u.id,metricId);if(r.target!==null&&r.value!==null&&Number.isFinite(r.target)&&Number.isFinite(r.value)&&r.target>=0&&r.value>=0&&r.value<=r.target){target+=r.target;value+=r.value;count++;}}
-  return {target:count?rnd(target,4):null,value:count?rnd(value,4):null,percent:count&&target>0?rnd(100*value/target,2):null,count,totalUnits:units.length};
+  const rows=metricUnitRows(metricId,scope),count=rows.length;
+  const target=rows.reduce((sum,{row})=>sum+row.target,0),value=rows.reduce((sum,{row})=>sum+row.value,0);
+  return {target:count?rnd(target,4):null,value:count?rnd(value,4):null,percent:count&&target>0?rnd(100*value/target,2):null,count,totalUnits:unitsInScope(scope).length};
 }
 // Tiến độ công đoạn CHỈ dựa vào chỉ tiêu kết quả được tô vàng trong biểu Excel.
 function stageScore(stageId,scope='all'){
@@ -55,10 +58,11 @@ function dataNote(){
  if(loadingProgress)return '<div class="info-line" style="margin-bottom:19px">Đang tải số liệu…</div>';
  return ''; // Ẩn thuyết minh về nguồn dữ liệu khi hệ thống hoạt động bình thường.
 }
-function kpiCard(metricId,title,icon,color,bg,unitId){const m=metricById[metricId],x=metricSum(metricId,unitId);return `<div class="metric-card" style="--accent:${color};--accentbg:${bg}"><div class="metric-head"><div class="metric-tag">${title}</div><div class="metric-symbol">${icon}</div></div><div class="metric-number">${fmt(x.value,m.unit)} <small>${esc(m.unit)}</small></div><div class="metric-bottom"><span>Kế hoạch: ${fmt(x.target,m.unit)} ${esc(m.unit)} · ${x.count}/${x.totalUnits} đơn vị</span><strong>${ptxt(x.percent)}</strong></div>${progress(x.percent,color)}</div>`;}
+function metricCoverageButton(metricId,summary){const count=summary.count;return `<button type="button" class="metric-coverage" data-action="overview-unit-details" data-metric="${esc(metricId)}" ${count?'':'disabled'} aria-label="Xem ${count} trên ${summary.totalUnits} đơn vị có số liệu cho chỉ tiêu ${esc(metricById[metricId]?.label||'')}" title="${count?'Xem danh sách và số liệu từng đơn vị':'Chưa có đơn vị có số liệu'}">${count}/${summary.totalUnits} đơn vị có số liệu${count?'<span aria-hidden="true"> ›</span>':''}</button>`;}
+function kpiCard(metricId,title,icon,color,bg,unitId){const m=metricById[metricId],x=metricSum(metricId,unitId);return `<div class="metric-card" style="--accent:${color};--accentbg:${bg}"><div class="metric-head"><div class="metric-tag">${title}</div><div class="metric-symbol">${icon}</div></div><div class="metric-number">${fmt(x.value,m.unit)} <small>${esc(m.unit)}</small></div><div class="metric-bottom"><span>Kế hoạch: ${fmt(x.target,m.unit)} ${esc(m.unit)} · ${metricCoverageButton(metricId,x)}</span><strong>${ptxt(x.percent)}</strong></div>${progress(x.percent,color)}</div>`;}
 function stagesProgress(scope,kind=ui.overviewKind){return stageDefs.filter(s=>s.kind===kind).map(s=>{
  const p=stageScore(s.id,scope),m=metricById[s.milestone],total=metricSum(s.milestone,scope);
- return `<div class="stage-row" style="--accent:${s.accent};--accentbg:${s.bg}"><div class="stage-ico">${s.icon}</div><div class="stage-middle"><div class="stage-name">${esc(s.full)}</div><div class="stage-hint">Chỉ tiêu chốt ${m.code}: ${esc(m.label)} · ${total.count}/${total.totalUnits} đơn vị có số liệu</div>${progress(p,s.accent)}</div><div class="stage-score">${ptxt(p)}</div></div>`;
+ return `<div class="stage-row" style="--accent:${s.accent};--accentbg:${s.bg}"><div class="stage-ico">${s.icon}</div><div class="stage-middle"><div class="stage-name">${esc(s.full)}</div><div class="stage-hint">Chỉ tiêu chốt ${m.code}: ${esc(m.label)} · ${metricCoverageButton(m.id,total)}</div>${progress(p,s.accent)}</div><div class="stage-score">${ptxt(p)}</div></div>`;
  }).join('');}
 function ranked(stage='all'){return db.units.map(unit=>({unit,score:stage==='all'?unitScore(unit.id):stageScore(stage,unit.id)})).sort((a,b)=>(b.score??-1)-(a.score??-1));}
 function miniRank(rows){return `<ol class="toplist">${rows.map((x,i)=>`<li><span class="list-left"><span class="rank">${i+1}</span><span><span class="list-name">${esc(x.unit.name)}</span><span class="list-meta">${fmtDate(latestUnit(x.unit.id))}</span></span></span><strong style="color:${colorFor(x.score)}">${ptxt(x.score)}</strong></li>`).join('')}</ol>`;}
@@ -86,8 +90,37 @@ function gpmbFocusCard(m,scope){
    </div>
    <div class="focus-progress" role="progressbar" aria-label="${esc(m.label)}" aria-valuemin="0" aria-valuemax="100" ${x.percent!=null?`aria-valuenow="${x.percent}"`:''}><span style="width:${x.percent==null?0:Math.max(0,Math.min(100,x.percent))}%"></span></div>
    <div class="focus-values"><div><span>Tổng phải thực hiện</span><strong>${fmt(x.target,m.unit)} ${esc(m.unit)}</strong></div><div><span>Còn lại</span><strong>${fmt(remaining,m.unit)} ${esc(m.unit)}</strong></div></div>
-   <div class="focus-card-footer"><span>${x.count}/${x.totalUnits} đơn vị có số liệu</span><span>Cập nhật: ${fmtDate(latestMetricDate(m.id,scope))}</span></div>
+   <div class="focus-card-footer">${metricCoverageButton(m.id,x)}<span>Cập nhật: ${fmtDate(latestMetricDate(m.id,scope))}</span></div>
   </article>`;
+}
+// Hộp thoại dùng chung cho mọi chỉ tiêu GPMB/TĐC; dữ liệu lấy từ progress hiện hành.
+let activeOverviewMetric=null;
+function ensureOverviewUnitsDialog(){
+ let dialog=$('#overview-units-dialog');if(dialog)return dialog;
+ dialog=document.createElement('dialog');dialog.id='overview-units-dialog';dialog.className='overview-units-dialog';
+ dialog.setAttribute('aria-labelledby','overview-units-title');
+ dialog.innerHTML=`<div class="overview-units-panel"><div class="overview-units-head"><div><div class="eyebrow">CHI TIẾT CÁC ĐƠN VỊ CÓ SỐ LIỆU</div><h2 id="overview-units-title"></h2><p id="overview-units-context"></p></div><button type="button" class="overview-units-close" data-action="overview-close-details" aria-label="Đóng danh sách">×</button></div><div id="overview-units-content"></div><div class="overview-units-actions"><button type="button" class="btn" data-action="overview-close-details">Đóng</button></div></div>`;
+ dialog.addEventListener('click',e=>{if(e.target===dialog)dialog.close();});
+ dialog.addEventListener('close',()=>{activeOverviewMetric=null;});
+ document.body.append(dialog);return dialog;
+}
+function refreshOverviewUnitsDialog(){
+ const dialog=$('#overview-units-dialog'),m=metricById[activeOverviewMetric];
+ if(!dialog?.open||!m)return;
+ const stage=stageById[m.stage],summary=metricSum(m.id,ui.scope),rows=metricUnitRows(m.id,ui.scope);
+ const scopeLabel=ui.scope==='all'?'Toàn tuyến':db.units.find(u=>u.id===ui.scope)?.name||'Phạm vi đã chọn';
+ $('#overview-units-title').textContent=`${m.code} · ${m.label}`;
+ $('#overview-units-context').textContent=`${stage.full} · Phạm vi: ${scopeLabel}`;
+ $('#overview-units-content').innerHTML=`<div class="overview-units-summary"><span><strong>${rows.length}/${summary.totalUnits}</strong> đơn vị có số liệu</span><span>Tổng phải thực hiện: <strong>${fmt(summary.target,m.unit)} ${esc(m.unit)}</strong></span><span>Đã thực hiện: <strong>${fmt(summary.value,m.unit)} ${esc(m.unit)}</strong></span></div>
+ ${rows.length?`<div class="overview-units-scroll"><table class="data-table overview-units-table"><thead><tr><th>STT</th><th>Xã, phường</th><th>Tổng phải thực hiện</th><th>Đã thực hiện</th><th>Còn lại</th><th>Tỷ lệ hoàn thành</th><th>Trạng thái</th><th>Cập nhật lần cuối</th><th class="wrap">Khó khăn, vướng mắc, kiến nghị</th><th></th></tr></thead><tbody>${rows.map(({unit,row},i)=>{
+ const remaining=rnd(row.target-row.value,4),rate=pct(row.value,row.target);
+ return `<tr><td>${i+1}</td><td class="strong">${esc(unit.name)}</td><td>${fmt(row.target,m.unit)} ${esc(m.unit)}</td><td><strong>${fmt(row.value,m.unit)} ${esc(m.unit)}</strong></td><td>${fmt(remaining,m.unit)} ${esc(m.unit)}</td><td>${rate==null?'—':`<div class="bar-mini">${progress(rate)}<strong>${ptxt(rate)}</strong></div>`}</td><td>${esc(STATUS[row.status]||'—')}</td><td>${fmtDate(row.updatedAt)}</td><td class="wrap overview-units-note">${esc(row.note||'—')}</td><td><button type="button" class="overview-unit-link" data-action="overview-view-unit" data-unit="${esc(unit.id)}">Hồ sơ ›</button></td></tr>`;
+ }).join('')}</tbody></table></div>`:'<div class="overview-units-empty">Chưa có đơn vị nào có đủ số liệu hợp lệ của chỉ tiêu này trong phạm vi đang chọn.</div>'}
+ <p class="overview-units-help">Chỉ hiển thị đơn vị đã có cả “Tổng phải thực hiện” và “Đã thực hiện” hợp lệ. Dữ liệu được cập nhật tự động khi xã, phường báo cáo.</p>`;
+}
+function showOverviewUnits(metricId){
+ if(ui.page!=='overview'||!metricById[metricId]||metricSum(metricId,ui.scope).count===0)return;
+ const dialog=ensureOverviewUnitsDialog();activeOverviewMetric=metricId;dialog.showModal();refreshOverviewUnitsDialog();
 }
 function gpmbSelector(){
  const all=metricDefs.filter(m=>stageById[m.stage]?.kind==='gpmb');
@@ -239,6 +272,7 @@ function render(){
  $('#login-btn').hidden=!!currentUser;$('#logout-btn').hidden=!currentUser;
  document.body.classList.toggle('can-write',canEdit());document.body.classList.toggle('is-admin',isAdmin());
  const clock=$('#clock');clock.textContent=new Date().toLocaleDateString('vi-VN',{weekday:'long',day:'2-digit',month:'2-digit',year:'numeric'});
+ refreshOverviewUnitsDialog();
 }
 function openPage(page){if((page==='update'&&!canEdit())||(['manage','audit'].includes(page)&&!isAdmin())){toast('Bạn không có quyền vào chức năng này.');return;}ui.page=page;render();if(page==='audit')auditLoad();window.scrollTo({top:0,behavior:'instant'});$('#sidebar').classList.remove('open');}
 let toastTimer;
@@ -435,6 +469,9 @@ function handleAction(el){if(auditHandleAction(el)||northHandleAction(el))return
  case 'go-stages':ui.stage=el.dataset.stage||'lap';ui.metric=metricDefs.find(m=>m.stage===ui.stage).id;openPage('stages');break;
  case 'go-updates':openPage('update');break;
  case 'go-units':ui.unit=ui.editUnit;openPage('units');break;
+ case 'overview-unit-details':showOverviewUnits(el.dataset.metric);break;
+ case 'overview-close-details':$('#overview-units-dialog')?.close();break;
+ case 'overview-view-unit':if(db.units.some(u=>u.id===el.dataset.unit)){ui.unit=el.dataset.unit;$('#overview-units-dialog')?.close();openPage('units');}break;
  case 'overview-kind':ui.overviewKind=el.dataset.kind==='tdc'?'tdc':'gpmb';render();break;
  case 'overview-toggle-picker':gpmbPickerOpen=!gpmbPickerOpen;render();break;
  case 'overview-reset-metrics':gpmbOverviewSelected.clear();GPMB_DEFAULT_OVERVIEW.forEach(id=>gpmbOverviewSelected.add(id));render();break;

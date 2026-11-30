@@ -519,3 +519,52 @@ body {
 @media(max-width:1000px){.audit-filter-grid{grid-template-columns:1fr 1fr}.audit-filter-grid .audit-field:last-child{grid-column:1 / -1}}
 @media(max-width:620px){.audit-filter-grid{grid-template-columns:1fr}.audit-filter-grid .audit-field:last-child{grid-column:auto}.audit-filter-footer{align-items:flex-start;flex-direction:column}.audit-entry-top time{width:100%}.audit-actor{align-items:flex-start;flex-direction:column;gap:3px}}
 @media print{.audit-filter-panel,.audit-more{display:none!important}.audit-entry{break-inside:avoid}}
+
+/* V4.3.1 — nhấn số đơn vị có dữ liệu tại Tổng quan để xem chi tiết. */
+.metric-coverage{appearance:none;border:0;background:transparent;color:#1269a6;padding:0;font-size:inherit;font-weight:750;line-height:1.55;text-align:left;text-decoration:underline;text-decoration-color:#b6d9ee;text-underline-offset:3px;cursor:pointer}
+.metric-coverage:hover{color:#074f91;text-decoration-color:currentColor}
+.metric-coverage:focus-visible{outline:2px solid #4da6e6;outline-offset:3px;border-radius:3px}
+.metric-coverage:disabled{color:#6b8296;font-weight:500;cursor:default;text-decoration:none}
+.metric-coverage span{font-size:16px;font-weight:900;vertical-align:-1px}
+.focus-card-footer .metric-coverage{justify-self:start}
+.overview-units-dialog{width:min(1120px,calc(100vw - 28px));max-width:1120px;max-height:90vh;padding:0;border:1px solid #c8deed;border-radius:19px;box-shadow:0 24px 80px rgba(9,43,75,.3);overflow-y:auto}
+.overview-units-dialog::backdrop{background:rgba(11,34,61,.6);backdrop-filter:blur(2px)}
+.overview-units-panel{background:#fff;border-radius:19px;overflow:hidden}
+.overview-units-head{display:flex;justify-content:space-between;align-items:flex-start;gap:18px;padding:23px 26px 17px;background:linear-gradient(120deg,#eaf6ff,#fff);border-bottom:1px solid #dae9f4}
+.overview-units-head .eyebrow{margin-bottom:7px;font-size:11px}
+.overview-units-head h2{margin:0;font-size:21px;line-height:1.4;font-weight:830;color:#16456d}
+.overview-units-head p{margin:8px 0 0;font-size:12.5px;color:#54738a;line-height:1.5}
+.overview-units-close{flex:none;display:grid;place-items:center;width:34px;height:34px;border:1px solid #d9e7f2;border-radius:10px;background:#fff;color:#3e6885;font-size:26px;line-height:1}
+.overview-units-close:hover{background:#e6f3fd;border-color:#9bc6e5}
+.overview-units-summary{display:flex;flex-wrap:wrap;gap:10px;padding:17px 26px}
+.overview-units-summary>span{background:#edf7ff;border:1px solid #d9e9f7;border-radius:10px;padding:9px 13px;font-size:12.5px;color:#456b88}
+.overview-units-summary strong{color:#164e7b;font-size:14px}
+.overview-units-scroll{margin:0 26px;max-height:52vh;overflow:auto;border:1px solid #dbe8f1;border-radius:12px}
+.overview-units-table{min-width:1010px}
+.overview-units-table th{position:sticky;top:0;z-index:1;white-space:normal;min-width:82px;background:#edf5fb}
+.overview-units-table th:first-child{min-width:45px}
+.overview-units-table th:nth-child(2){min-width:150px}
+.overview-units-table td{vertical-align:top;white-space:nowrap}
+.overview-units-table .overview-units-note{min-width:210px;max-width:280px;white-space:normal;overflow-wrap:anywhere}
+.overview-units-table .bar-mini{min-width:125px}
+.overview-unit-link{white-space:nowrap;border:1px solid #c8e0f5;border-radius:8px;color:#1268aa;background:#f3f9ff;padding:6px 9px;font-size:12px;font-weight:740}
+.overview-unit-link:hover{background:#e1f1ff;border-color:#81bbe7}
+.overview-units-help{font-size:12px;color:#688298;padding:0 26px;line-height:1.6;margin:13px 0 0}
+.overview-units-empty{margin:0 26px;padding:26px 18px;text-align:center;background:#f8fbfe;border:1px dashed #c5ddeb;border-radius:12px;color:#56778d}
+.overview-units-actions{display:flex;justify-content:flex-end;padding:16px 26px 22px}
+@media(max-width:620px){.overview-units-dialog{width:calc(100vw - 18px);max-height:94vh}.overview-units-head{padding:17px 16px 14px}.overview-units-head h2{font-size:18px}.overview-units-summary{padding:12px 16px}.overview-units-scroll,.overview-units-empty{margin:0 16px}.overview-units-help{padding:0 16px}.overview-units-actions{padding:12px 16px 16px}}
+@media print{.overview-units-dialog{display:none!important}.metric-coverage{text-decoration:none;color:inherit}}
+
+/* V4.3.2 — ngày hoàn thành thực tế và đánh dấu đúng/quá hạn của Ban Quản lý phía Bắc. */
+.north-status-date-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:13px;align-items:start}
+.north-status-date-grid>label{min-width:0}
+.north-status-date-grid>label[hidden]{display:none!important}
+.north-status-with-deadline{display:flex;flex-direction:column;align-items:flex-start;gap:5px;min-width:125px}
+.north-deadline-status{font-size:11.5px;font-weight:830;line-height:1.4;white-space:nowrap}
+.north-deadline-status.ontime{color:#078653}
+.north-deadline-status.late{color:#c72d29}
+.north-deadline-status.missing{color:#b16b11;white-space:normal}
+.north-deadline-status.neutral{color:#7a8fa0;font-weight:600;white-space:normal}
+.north-detail-table{min-width:1240px}
+.north-detail-table .north-status-with-deadline{padding:3px 0}
+@media(max-width:560px){.north-status-date-grid{grid-template-columns:1fr}}
