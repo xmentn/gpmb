@@ -4,7 +4,7 @@ import {db as fs} from './firebase.js';
 import {collection,doc,onSnapshot,query,orderBy,limit,runTransaction,serverTimestamp} from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-firestore.js';
 import {NORTH_ROWS,NORTH_TASKS,NORTH_TASK_MAP} from './north_data.js';
 
-const state={view:'overview',area:'project',group:'all',status:'all',search:'',items:{},logs:[],loading:true,error:'',historyError:'',selected:null,busy:false};
+const state={bucket:null,view:'overview',area:'project',group:'all',status:'all',search:'',items:{},logs:[],loading:true,error:'',historyError:'',selected:null,busy:false};
 let context=null,unsubscribe=null,unsubscribeHistory=null;
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const areas={project:'DỰ ÁN THÀNH PHẦN 1',utility:'CÔNG TRÌNH HẠ TẦNG KỸ THUẬT'};
@@ -27,14 +27,63 @@ function completeStats(area){const rows=NORTH_TASKS.filter(x=>!area||x.area===ar
  for(const r of rows){const {r:record,time}=details(r.id);if(!record)continue;filled++;if(record.status==='da_hoan_thanh')completed++;else if(record.status==='dang_thuc_hien')started++;else notStarted++;if(record.status!=='da_hoan_thanh'&&time){if(time.overdue)overdue++;else if(time.warning)due++;}}
  return {total:rows.length,filled,completed,started,notStarted,due,overdue,completion:rows.length?Math.round(completed/rows.length*1000)/10:0};
 }
-function kpi(label,value,caption,icon,style){return `<article class="north-kpi ${style}"><span class="north-kpi-icon">${icon}</span><div><span>${esc(label)}</span><strong>${value}</strong><small>${esc(caption)}</small></div></article>`;}
+const groups={
+ all:['Tổng số đầu việc','▤','blue'], active:['Đang thực hiện','⚙','cyan'],
+ done:['Hoàn thành','✓','green'], alert:['Sắp đến hạn','!','orange'],
+ pending:['Chưa thực hiện','○','slate'], missing:['Chưa có dữ liệu','?','missing']
+};
+function classify({r,time}){
+ if(!r)return 'missing';
+ if(r.status==='da_hoan_thanh')return 'done';
+ if(time?.warning||time?.overdue)return 'alert';
+ return r.status==='dang_thuc_hien'?'active':'pending';
+}
+function groupedTasks(){
+ const lists=Object.fromEntries(Object.keys(groups).map(k=>[k,[]]));
+ for(const task of NORTH_TASKS){
+  const item={task,...details(task.id)};
+  lists.all.push(item);
+  lists[classify(item)].push(item);
+ }
+ lists.alert.sort((a,b)=>a.time.remain-b.time.remain);
+ return lists;
+}
+function overviewCards(lists){
+ const n=lists.all.length, late=lists.alert.filter(x=>x.time.overdue).length;
+ const captions={
+  all:`${n-lists.missing.length}/${n} đã cập nhật`,active:'Chưa thuộc diện cảnh báo',
+  done:`${(100*lists.done.length/(n||1)).toLocaleString('vi-VN',{maximumFractionDigits:1})}% tổng số đầu việc`,
+  alert:`${lists.alert.length-late} sắp đến hạn · ${late} quá hạn`,
+  pending:'Đã nhập, chưa triển khai',missing:'Cần nhập tiến độ'
+ };
+ if(["missing","pending"].includes(state.bucket)&&!lists[state.bucket].length)state.bucket=null;
+ const buttons=Object.entries(groups).map(([key,[title,icon,color]])=>{
+  if((key==='pending'||key==='missing')&&!lists[key].length)return '';
+  return `<button type="button" class="north-kpi ${color}" data-action="north-filter" data-bucket="${key}" aria-expanded="${state.bucket===key}" aria-controls="north-results"><span class="north-kpi-icon" aria-hidden="true">${icon}</span><span class="north-count"><span>${title}</span><strong>${lists[key].length}</strong><small>${captions[key]}</small></span></button>`;
+ }).join('');
+ return `<div class="north-kpis">${buttons}</div><div id="north-results">${state.bucket?resultPanel(state.bucket,lists[state.bucket]):''}</div>`;
+}
+function resultPanel(key,items){
+ const writer=isWriter();
+ const date=s=>s?s.split('-').reverse().join('/'):'—';
+ const rows=items.map(({task,r,time},i)=>{
+  const parent=task.parent&&NORTH_ROWS.find(x=>x.kind==='group'&&x.group===task.group&&x.code===task.parent);
+  const name=parent?parent.label+' · '+task.label:taskName(task);
+  const area=task.area==='project'?'Dự án thành phần 1':task.group==='II.1'?'Hạ tầng · Điện':'Hạ tầng · Viễn thông';
+  return `<tr><td>${i+1}</td><td class="north-work"><small>${area} · Dòng ${task.excelRow}</small>${esc(name)}</td><td>${r?statusTag(r.status):'<b class="north-red">Chưa có dữ liệu</b>'}</td><td>${date(r?.startDate)}</td><td>${date(r?.endDate)}</td><td>${dueTag(r,time)}</td>${writer?`<td><button class="btn btn-soft" type="button" data-action="north-edit" data-task="${task.id}">${r?'Cập nhật':'Nhập dữ liệu'}</button></td>`:''}</tr>`;
+ }).join('');
+ return `<section class="panel north-results-panel"><header class="north-panel-heading"><h3>${key==='alert'?'Sắp đến hạn và quá hạn':groups[key][0]} · ${items.length} đầu việc</h3><button type="button" class="north-link" data-action="north-filter" data-bucket="${key}">Đóng danh sách ×</button></header>
+ ${rows?`<div class="north-table-wrap" tabindex="0"><table class="north-table"><thead><tr><th>STT</th><th>Nội dung công việc</th><th>Trạng thái</th><th>Bắt đầu</th><th>Kết thúc</th><th>Thời hạn</th>${writer?'<th>Thao tác</th>':''}</tr></thead><tbody>${rows}</tbody></table></div>`:'<p class="north-empty">Không có đầu việc thuộc nhóm này.</p>'}</section>`;
+}
 function northAlerts(){return NORTH_TASKS.map(task=>{const {r,time}=details(task.id);return {task,r,time};}).filter(x=>x.r&&x.r.status!=='da_hoan_thanh'&&x.time&&(x.time.warning||x.time.overdue)).sort((a,b)=>a.time.remain-b.time.remain);}
-function overview(){const total=completeStats(),one=completeStats('project'),two=completeStats('utility'),alerts=northAlerts();
- const summary=(area,s,icon)=>`<article class="north-summary"><header><span class="north-summary-icon">${icon}</span><div><h3>${esc(areas[area])}</h3><small>${s.total} đầu việc · ${s.filled} đã cập nhật</small></div><strong>${s.completion.toLocaleString('vi-VN')}%</strong></header><div class="north-track"><span style="width:${s.completion}%"></span></div><div class="north-summary-states"><span><b class="green">✓ ${s.completed}</b> hoàn thành</span><span><b class="blue">● ${s.started}</b> đang thực hiện</span><span><b class="slate">○ ${s.notStarted}</b> chưa thực hiện</span></div><button type="button" class="north-link" data-action="north-show-details" data-narea="${area}">Xem chi tiết →</button></article>`;
- return `<div class="north-kpis">${kpi('Tổng đầu việc',total.total,`${total.filled} đầu việc đã cập nhật`,'▤','blue')}${kpi('Đang thực hiện',total.started,'Đầu việc đang triển khai','⚙','cyan')}${kpi('Đã hoàn thành',total.completed,`${total.completion}% tổng đầu việc`,'✓','green')}${kpi('Sắp đến hạn',total.due+total.overdue,`${total.overdue} quá hạn`,'!','orange')}</div>
+function overview(){
+ if(state.loading||state.error)return '';
+ const lists=groupedTasks(),one=completeStats('project'),two=completeStats('utility'),alerts=lists.alert;
+ const summary=(area,s,icon)=>`<article class="north-summary"><header><span class="north-summary-icon">${icon}</span><div><h3>${esc(areas[area])}</h3><small>${s.total} đầu việc · ${s.filled} đã cập nhật</small></div><strong>${s.completion.toLocaleString('vi-VN')}%</strong></header><div class="north-track"><span style="width:${s.completion}%"></span></div><div class="north-summary-states"><span><b class="green">✓ ${s.completed}</b> hoàn thành</span><span><b class="blue">● ${s.started}</b> đang thực hiện</span><span><b class="slate">○ ${s.notStarted}</b> chưa thực hiện</span>${s.total>s.filled?`<span><b class="north-red">${s.total-s.filled}</b> chưa có dữ liệu</span>`:""}</div><button type="button" class="north-link" data-action="north-show-details" data-narea="${area}">Xem chi tiết →</button></article>`;
+ return `${overviewCards(lists)}
  <div class="north-summaries">${summary('project',one,'▱')}${summary('utility',two,'♜')}</div>
  <div class="north-overview-bottom"><section class="panel north-warning-panel"><header class="north-panel-heading"><h3>⚠ Cảnh báo tiến độ</h3><button type="button" class="north-link" data-action="north-show-warnings">Xem tất cả →</button></header>${!alerts.length?'<p class="north-empty">Chưa có đầu việc sắp đến hạn hoặc quá hạn. Cảnh báo sẽ xuất hiện khi có ngày kế hoạch và trạng thái chưa hoàn thành.</p>':`<div class="north-table-wrap"><table class="north-table"><thead><tr><th>STT</th><th>Nội dung công việc</th><th>Nhóm</th><th>Trạng thái</th><th>Thời gian còn lại</th></tr></thead><tbody>${alerts.slice(0,6).map((x,i)=>`<tr class="${x.time.overdue?'north-overdue-row':'north-due-row'}"><td>${i+1}</td><td class="north-work">${esc(x.task.label)}</td><td>${esc(areas[x.task.area])}</td><td>${statusTag(x.r.status)}</td><td>${dueTag(x.r,x.time)}</td></tr>`).join('')}</tbody></table></div>`}</section>
- <div class="north-guide-col"><section class="panel"><h3>Phân loại trạng thái</h3><p>${statusTag('chua_thuc_hien')} Chưa bắt đầu hoặc chưa được xác nhận triển khai</p><p>${statusTag('dang_thuc_hien')} Đang triển khai</p><p>${statusTag('da_hoan_thanh')} Đã được xác nhận hoàn thành</p></section><section class="panel"><h3>Nguyên tắc cảnh báo</h3><p>Thời gian theo ngày lịch, tính cả ngày bắt đầu và ngày kết thúc.</p><p class="north-alert-explain">Chưa hoàn thành và còn dưới <strong>20%</strong> thời gian kế hoạch: <strong>đỏ, sắp đến hạn</strong>. Quá ngày kết thúc: <strong>quá hạn</strong>.</p></section></div></div>`;
+ <div class="north-guide-col"><section class="panel"><h3>Phân loại trạng thái</h3><p>Trên các ô tổng quan, việc sắp đến hạn hoặc quá hạn chỉ tính vào ô <strong>Sắp đến hạn</strong>. Bảng từng phần việc giữ trạng thái đã nhập.</p><p>${statusTag('chua_thuc_hien')} Chưa bắt đầu hoặc chưa được xác nhận triển khai</p><p>${statusTag('dang_thuc_hien')} Đang triển khai</p><p>${statusTag('da_hoan_thanh')} Đã được xác nhận hoàn thành</p></section><section class="panel"><h3>Nguyên tắc cảnh báo</h3><p>Thời gian theo ngày lịch, tính cả ngày bắt đầu và ngày kết thúc.</p><p class="north-alert-explain">Chưa hoàn thành và còn dưới <strong>20%</strong> thời gian kế hoạch: <strong>đỏ, sắp đến hạn</strong>. Quá ngày kết thúc: <strong>quá hạn</strong>.</p></section></div></div>`;
 }
 function warningDetails(){const alerts=northAlerts();return `<section class="panel north-all-warnings"><div class="north-panel-heading"><h2>Cảnh báo thời hạn thực hiện</h2><span>${alerts.length} đầu việc cần lưu ý</span></div>${!alerts.length?'<p class="north-empty">Chưa có đầu việc sắp đến hạn hoặc quá hạn.</p>':`<div class="north-table-wrap"><table class="north-table"><thead><tr><th>STT</th><th>Nội dung công việc</th><th>Phần việc</th><th>Ngày kết thúc</th><th>Trạng thái</th><th>Cảnh báo</th>${isWriter()?'<th></th>':''}</tr></thead><tbody>${alerts.map((x,i)=>`<tr class="${x.time.overdue?'north-overdue-row':'north-due-row'}"><td>${i+1}</td><td class="north-work">${esc(x.task.label)}</td><td>${esc(areas[x.task.area])}</td><td>${esc(x.r.endDate)}</td><td>${statusTag(x.r.status)}</td><td>${dueTag(x.r,x.time)}</td>${isWriter()?`<td><button type="button" class="btn btn-soft" data-action="north-edit" data-task="${x.task.id}">Cập nhật</button></td>`:''}</tr>`).join('')}</tbody></table></div>`}</section>`;}
 function filterTasks(){return NORTH_ROWS.filter(item=>item.area===state.area && (item.kind!=='task'||((state.group==='all'||item.group===state.group)&& (state.status==='all'||(rowOf(item.id)?.status||'chua_cap_nhat')===state.status) &&(!state.search||(`${item.label} ${item.code}`.toLowerCase().includes(state.search.toLowerCase()))))));}
@@ -63,6 +112,16 @@ function openEditor(id){if(!isWriter())return notify('Bạn không được phâ
 function populateEditor(id){state.selected=id;const dlg=document.querySelector('#north-editor');if(!dlg)return;const task=NORTH_TASK_MAP[id];if(!task)return;const r=rowOf(id);dlg.querySelector('#north-editor-title').textContent=taskName(task);showSaveError();dlg.querySelector('#north-start').value=r?.startDate||'';dlg.querySelector('#north-end').value=r?.endDate||'';dlg.querySelector('#north-status').value=r?.status||'chua_thuc_hien';dlg.querySelector('#north-note').value=r?.note||'';dlg.querySelector('#north-clear').hidden=!r;updatePreview();}
 function updatePreview(){const dlg=document.querySelector('#north-editor');if(!dlg)return;const t=northTiming(dlg.querySelector('#north-start').value,dlg.querySelector('#north-end').value);const info=dlg.querySelector('#north-preview');info.textContent=t?`Tổng thời gian: ${t.total} ngày · Đã qua: ${t.elapsed} ngày · ${t.overdue?'Quá hạn: '+(-t.remain)+' ngày':'Còn: '+t.remain+' ngày'} · ${t.percent}% thời gian đã qua${t.warning?' · SẮP ĐẾN HẠN':''}`:'Chưa có ngày kế hoạch. Có thể để trống hai ngày nếu trạng thái Chưa thực hiện.';info.classList.toggle('north-preview-alert',!!(t?.overdue||t?.warning));}
 export function northHandleAction(el){const a=el.dataset.action;if(!a?.startsWith('north-'))return false;
+ if(a==='north-filter'){
+  const key=el.dataset.bucket;
+  if(!Object.hasOwn(groups,key))return true;
+  state.bucket=state.bucket===key?null:key;
+  rerender();
+  document.querySelector(`[data-bucket="${key}"]`)?.focus({preventScroll:true});
+  document.querySelector(state.bucket?'#north-results':'.north-kpis')?.scrollIntoView({block:'nearest'});
+  return true;
+ }
+ if(['north-view','north-area','north-show-details','north-show-warnings'].includes(a))state.bucket=null;
  if(a==='north-view'){state.view=['overview','detail','alerts'].includes(el.dataset.view)?el.dataset.view:'overview';rerender();}
  else if(a==='north-area'){state.area=el.dataset.narea==='utility'?'utility':'project';state.view='detail';state.group='all';state.search='';state.status='all';rerender();}
  else if(a==='north-show-details'){state.view='detail';state.area=el.dataset.narea;state.group='all';state.status='all';state.search='';rerender();}

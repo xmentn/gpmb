@@ -1,6 +1,6 @@
-/* Website GPMB & TĐC V4.3.2 — chi tiết đơn vị tại Tổng quan và hạn hoàn thành Ban Quản lý phía Bắc. */
+/* Website GPMB & TĐC V4.3.4 — chi tiết đơn vị tại Tổng quan và hạn hoàn thành Ban Quản lý phía Bắc. */
 import {auth,db as fs} from './firebase.js';
-import {northRender,northInit,northStartPrivate,northHandleAction,northHandleChange,northHandleInput,northHandleSubmit} from './north.js?v=4.3.2';
+import {northRender,northInit,northStartPrivate,northHandleAction,northHandleChange,northHandleInput,northHandleSubmit} from './north.js?v=4.3.3';
 import {auditInit,auditStop,auditLoad,auditRender,auditHandleChange,auditHandleAction} from './audit.js?v=4.3.0';
 import {onAuthStateChanged,signInWithEmailAndPassword,signOut} from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-auth.js';
 import {collection,doc,getDoc,getDocs,query,orderBy,limit,onSnapshot,serverTimestamp,runTransaction,updateDoc,setDoc,deleteField} from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-firestore.js';
@@ -207,19 +207,59 @@ function renderCompare(){
     </div>
     <div class="lower-section">${section("Chi tiết kết quả của từng đơn vị",`<div class="table-scroll"><table class="data-table"><thead><tr><th>STT</th><th>Đơn vị</th><th>Đã thực hiện</th><th>Kế hoạch</th><th>Tỷ lệ hoàn thành</th><th>Cập nhật lần cuối</th></tr></thead><tbody>${rows.map((x,i)=>`<tr><td>${i+1}</td><td class="strong">${esc(x.unit.name)}</td><td>${fmt(x.value,m.unit)} ${esc(m.unit)}</td><td>${fmt(x.target,m.unit)} ${esc(m.unit)}</td><td><div class="bar-mini">${progress(x.percent)}<strong>${ptxt(x.percent)}</strong></div></td><td class="muted">${fmtDate(x.updatedAt)}</td></tr>`).join("")}</tbody></table></div>`,"Có thể thay đổi chỉ tiêu để tìm công đoạn các địa phương làm tốt hoặc còn chậm.")}</div>`;
 }
+const unitLabels={all:'Tổng số chỉ tiêu',entered:'Đã cập nhật',missing:'Chưa có dữ liệu',
+ pending:'Chưa thực hiện',active:'Đang thực hiện',done:'Hoàn thành',zero:'Tổng bằng 0',other:'Chưa rõ trạng thái'};
+function unitItems(id){
+ return metricDefs.map(m=>{
+  const r=getRec(id,m.id), entered=validMetricRow(r);
+  const group=!entered?'missing':r.target===0?'zero':r.value===r.target?'done':
+    r.status==='dang_thuc_hien'||r.value>0?'active':r.status==='chua_thuc_hien'?'pending':'other';
+  return {m,r,entered,group,p:pct(r.value,r.target)};
+ });
+}
+function unitMetricLine({m,r,entered,group,p},unit){
+ const stage=stageById[m.stage], kind=stage.kind==='tdc'?'TĐC':'GPMB';
+ const rate=p==null?'—':p>=99.95&&p<100?'<100%':p>0&&p<0.05?'<0,1%':ptxt(p);
+ const edit=mayWrite(unit.id)?`<button type="button" class="btn btn-soft" data-action="edit-metric" data-unit="${unit.id}" data-metric="${m.id}">${entered?'Sửa':'Nhập'}</button>`:'';
+ return `<article class="up-row" data-id="${m.id}">
+ <div><small>${kind} · ${esc(m.code)} · ${esc(stage.short)} ${m.milestone?'<span class="marker-tag">Mốc chốt</span>':''}</small><strong>${esc(m.label)} (${esc(m.unit)})</strong></div>
+ <div class="up-values">${[['Tổng',r.target],['Đã làm',r.value],['Còn lại',entered?r.target-r.value:null]].map(([label,v])=>`<div><small>${label}</small><strong>${fmt(v,m.unit)}</strong></div>`).join('')}</div>
+ <div class="up-rate"><div><small class="up-${group}">${unitLabels[group]}</small><b>${esc(rate)}</b></div>${p==null?'':progress(p,p===100?'#108560':'#1677cc')}</div>
+ <div class="up-actions">${edit}</div><details><summary>Thời gian, trạng thái và ghi chú</summary><div class="up-more">
+ <div>Ngày bắt đầu <b>${esc(r.startDate||'—')}</b></div><div>Ngày kết thúc <b>${esc(r.endDate||'—')}</b></div>
+ <div>Trạng thái đã nhập <b>${esc(STATUS[r.status]||'—')}</b></div><div>Cập nhật <b>${fmtDate(r.updatedAt)}</b></div>
+ <div>Khó khăn, vướng mắc, kiến nghị <b>${esc(r.note||'—')}</b></div></div></details></article>`;
+}
 function renderUnits(){
  const unit=db.units.find(x=>x.id===ui.unit)||db.units[0];ui.unit=unit.id;
- const cards=stageDefs.map(stage=>{const p=stageScore(stage.id,unit.id);return `<div class="stage-card"><div class="stage-top"><span class="stage-ico" style="color:${stage.accent};background:${stage.bg}">${stage.icon}</span><span class="number">${ptxt(p)}</span></div><h3>${esc(stage.full)}</h3>${progress(p,stage.accent)}<div class="detail">Tỷ lệ chỉ tiêu chốt công đoạn</div></div>`;}).join('');
- const tables=stageDefs.map(stage=>{const ms=metricDefs.filter(m=>m.stage===stage.id),trows=ms.map(m=>{
- const r=getRec(unit.id,m.id),p=pct(r.value,r.target),remaining=r.target!=null&&r.value!=null&&r.value<=r.target?r.target-r.value:null;
- return `<tr class="${m.milestone?'milestone-row':''}"><td>${m.code}</td><td class="wrap strong">${esc(m.label)}${m.milestone?' <span class="marker-tag">Mốc chốt</span>':''}</td><td>${esc(m.unit)}</td><td>${esc(r.startDate||'—')}</td><td>${esc(r.endDate||'—')}</td><td>${fmt(r.target,m.unit)}</td><td>${fmt(r.value,m.unit)}</td><td>${fmt(remaining,m.unit)}</td><td><div class="bar-mini">${progress(p)}<strong>${p==null?'—':ptxt(p)}</strong></div></td><td>${esc(STATUS[r.status]||'—')}</td><td class="muted">${fmtDate(r.updatedAt)}</td><td class="wrap">${esc(r.note||'—')}</td><td>${mayWrite(unit.id)?`<button class="btn btn-soft" data-action="edit-metric" data-unit="${unit.id}" data-metric="${m.id}">Sửa</button>`:''}</td></tr>`;
+ const head=pageHead('HỒ SƠ TIẾN ĐỘ ĐƠN VỊ','Theo dõi xã, phường',
+  'Chọn một nhóm hoặc công đoạn để xem các chỉ tiêu tương ứng.',
+  mayWrite(unit.id)?`<button class="btn btn-primary" data-action="edit-unit" data-unit="${unit.id}">✎ Cập nhật đơn vị</button>`:'')+
+  `<div class="section-heading"><h2>${esc(unit.name)}</h2><div class="filter-row"><label class="label" for="up-select">Chọn đơn vị</label><select id="up-select" class="filter-select" data-select="unit">${selectOptions(db.units.map(u=>({value:u.id,name:u.name})),unit.id)}</select></div></div>`;
+ if(loadingProgress||serverError)return head+dataNote();
+ const items=unitItems(unit.id),total=items.length,entered=items.filter(x=>x.entered),missing=total-entered.length;
+ const groups={all:[...entered,...items.filter(x=>!x.entered)],entered};
+ for(const k of ['missing','pending','active','done','zero','other'])groups[k]=items.filter(x=>x.group===k);
+ for(const stage of stageDefs)groups[stage.id]=items.filter(x=>x.m.stage===stage.id);
+ if(ui.profileUnit!==unit.id||!groups[ui.profileFilter]||(['missing','zero','other'].includes(ui.profileFilter)&&!groups[ui.profileFilter].length))ui.profileFilter='all';
+ ui.profileUnit=unit.id;
+ const key=ui.profileFilter, shown=groups[key];
+ const button=(k,cls,body)=>`<button type="button" class="up-${k} ${cls}" data-action="unit-filter" data-filter="${k}" aria-controls="up-list" aria-pressed="${key===k}">${body}</button>`;
+ const cards=['all','entered','missing'].map(k=>k==='missing'&&!missing?'':button(k,'up-card',
+  `<span>${unitLabels[k]}</span><strong>${groups[k].length}</strong><small>${k==='all'?stageDefs.length+' công đoạn':ptxt(pct(groups[k].length,total))+' số chỉ tiêu'}</small>`)).join('');
+ const chips=['pending','active','done','zero','other'].map(k=>!groups[k].length&&['zero','other'].includes(k)?'':button(k,'up-chip',`${unitLabels[k]} <b>${groups[k].length}</b>`)).join('');
+ const stages=stageDefs.map(s=>{
+  const a=groups[s.id],n=a.filter(x=>x.entered).length,p=stageScore(s.id,unit.id);
+  return button(s.id,'up-stage',`<small>${s.kind==='gpmb'?'GPMB':'TĐC'} · ${s.icon}</small><strong>${esc(s.short)}</strong><span>Đã cập nhật <b>${n}/${a.length}</b></span>${progress(pct(n,a.length),s.accent)}<small>Mốc chốt · ${p==null?'Chưa có tỷ lệ':ptxt(p)}</small>`);
  }).join('');
- return `<div class="lower-section">${section(`${stage.icon} · ${esc(stage.full)}`,`<div class="table-scroll"><table class="data-table"><thead><tr><th>Mã</th><th class="wrap">Chỉ tiêu</th><th>Đơn vị</th><th>Ngày bắt đầu</th><th>Ngày kết thúc</th><th>Tổng phải thực hiện</th><th>Đã thực hiện</th><th>Còn lại</th><th>% hoàn thành</th><th>Trạng thái</th><th>Thời gian cập nhật</th><th class="wrap">Khó khăn, vướng mắc, kiến nghị</th><th></th></tr></thead><tbody>${trows}</tbody></table></div>`,'Mốc chốt công đoạn được tô vàng; cuộn ngang để xem ngày bắt đầu/kết thúc, trạng thái và thời gian cập nhật.')}</div>`;
- }).join('');
- return `${pageHead('HỒ SƠ TIẾN ĐỘ ĐƠN VỊ','Theo dõi xã, phường','Xem 25 chỉ tiêu theo 5 công đoạn, thời điểm cập nhật riêng từng chỉ tiêu.',mayWrite(unit.id)?`<button class="btn btn-primary" data-action="edit-unit" data-unit="${unit.id}">✎ Cập nhật đơn vị</button>`:'')}${dataNote()}
- <div class="section-heading"><h2>Thông tin địa phương</h2><div class="filter-row"><label class="label">Chọn đơn vị</label><select class="filter-select" data-select="unit">${selectOptions(db.units.map(u=>({value:u.id,name:u.name})),unit.id)}</select></div></div>
- <div class="panel" style="margin-bottom:16px"><div class="quick-kpis"><div><span>Chỉ số chung (tham khảo)</span><strong>${ptxt(unitScore(unit.id))}</strong></div><div><span>Chỉ tiêu đã cập nhật</span><strong>${metricDefs.filter(m=>getRec(unit.id,m.id).target!=null).length}/${metricDefs.length}</strong></div><div><span>Cập nhật gần nhất</span><strong style="font-size:15px;margin-top:6px">${fmtDate(latestUnit(unit.id))}</strong></div></div></div>
- <div class="stage-cards">${cards}</div>${tables}`;
+ const score=unitScore(unit.id);
+ return head+`<div class="up-profile"><div class="up-cards">${cards}</div>
+ <div class="up-chips"><strong>Trong ${entered.length} chỉ tiêu đã cập nhật</strong>${chips}</div>
+ <div class="up-meta">Cập nhật gần nhất · ${fmtDate(latestUnit(unit.id))} &nbsp; | &nbsp; Chỉ số chung theo mốc chốt (tham khảo) · ${score==null?'Chưa có tỷ lệ':ptxt(score)}</div>
+ <div class="up-stages">${stages}</div>
+ <section class="panel" id="up-list" tabindex="-1"><div class="up-title"><h2 class="panel-title">${esc(key==='all'?'Tất cả chỉ tiêu':unitLabels[key]||stageById[key].full)} (${shown.length})</h2>
+ ${key==='all'?'<small>Ưu tiên chỉ tiêu đã có số liệu</small>':button('all','btn btn-soft','Xem tất cả')}</div>
+ ${shown.map(x=>unitMetricLine(x,unit)).join('')||'<p>Không có chỉ tiêu thuộc nhóm này.</p>'}</section></div>`;
 }
 function renderUpdate(){
  if(!canEdit())return pageHead('QUẢN LÝ TIẾN ĐỘ','Cần đăng nhập','Chỉ tài khoản nhập liệu và quản trị được cập nhật tiến độ.',`<button class="btn btn-primary" data-action="login">Đăng nhập</button>`);
@@ -459,6 +499,12 @@ async function migrateLegacyReport(reportId){
  toast(`Đã chuyển ${copied} chỉ tiêu, bỏ qua ${skipped} đã có, ${failed} lỗi. Báo cáo gốc giữ nguyên.`,failed?'warning':'success');
 }
 function handleAction(el){if(auditHandleAction(el)||northHandleAction(el))return;const a=el.dataset.action;switch(a){
+ case 'unit-filter':
+  ui.profileFilter=el.dataset.filter;
+  render();
+  $('#up-list')?.focus({preventScroll:true});
+  $('#up-list')?.scrollIntoView({block:'start'});
+  break;
  case 'export-csv':exportCsv();break;
   case 'export-json':exportJson();break;
   case 'reset-metric':onResetOrDeleteMetric('reset');break;
